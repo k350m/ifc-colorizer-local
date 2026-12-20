@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(path.join(__dirname, 'src', name), 'utf8');
 const env = { console, setTimeout, TextEncoder, TextDecoder, Blob, Response,
   DecompressionStream, module: { exports: {} } };
 vm.createContext(env);
-for (const name of ['ifc-engine.js', 'spreadsheets.js', 'inventory.js']) vm.runInContext(read(name), env, { filename: name });
+for (const name of ['ifc-engine.js', 'selection.js', 'trb-engine.js', 'spreadsheets.js', 'inventory.js']) vm.runInContext(read(name), env, { filename: name });
 const run = code => vm.runInContext(code, env);
 const { resolveRules, normalizeAlias } = run('({resolveRules, normalizeAlias})');
 const { parseDelimited, makeWorkbook, ZipReader } = run('({parseDelimited, makeWorkbook, ZipReader})');
@@ -42,8 +42,37 @@ test('Standalone HTML includes all five sections and no network or install depen
   const html=fs.readFileSync(path.join(__dirname,'IFC_Colorizer.html'),'utf8');
   for(const id of ['view-color','view-project','view-instances','view-bom','view-report']) assert(html.includes('id="'+id+'"'));
   assert(html.includes("connect-src 'none'"));
-  assert.equal((html.match(/<script>/g)||[]).length,4);
+  assert.equal((html.match(/<script>/g)||[]).length,6);
   assert(!/<script[^>]+src=/.test(html));
   assert(!/rel="manifest"|serviceWorker|beforeinstallprompt|installApp|pwa-banner/.test(html));
   assert(!/@@LOGO@@|APP_STYLES|APP_SCRIPTS/.test(html));
+});
+
+test('Quantity rules allocate 3 then 2 of 10 copies with no overlap; shortage is explicit',()=>{
+ const copies=Array.from({length:10},(_,i)=>({id:i+1,alias:'DEMO-B01/'+String(i+1).padStart(3,'0'),generated:true,axisCodes:[],axisLabels:[],axisSource:'none'}));
+ const idx={groups:new Map([['DEMO-B01',copies]]),alias:new Map(),guid:new Map(),explicit:new Map()};
+ const r=resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-B01 | 3'},{color:'#112233',text:'DEMO-B01 | 2'}]);
+ assert.deepEqual([...r.items.keys()],[1,2,3,4,5]);assert.equal(r.conflicts.length,0);assert.equal(r.generated.length,0);
+ const shortage=resolveRules(idx,[{color:'#112233',text:'DEMO-B01 | 12'}]);assert.equal(shortage.items.size,10);assert.equal(shortage.details[0].shortfall,2);assert.equal(shortage.missing.length,1);
+ const fallback=resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-B01 | 6-7/Б-В | 3'}]);
+ assert.equal(fallback.items.size,3);assert.equal(fallback.fallback.length,1);
+ assert.equal(resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-B01 | 6-7/Б-В'}]).ambiguous.length,1);
+});
+test('Axis selection uses real recorded codes and intersection labels, never unrelated matches',()=>{
+ const axes=run('axesForItem');
+ const a={id:1,alias:'DEMO-A/001',...axes({properties:new Map([['assemblycastunitpositioncode','6-7/Б-В']])})};
+ const b={id:2,alias:'DEMO-A/002',...axes({properties:new Map([['assemblycastunitpositioncode','7-8/В-Г']])})};
+ const c={id:3,alias:'DEMO-A/003',...axes({properties:new Map()})};
+ const idx={groups:new Map([['DEMO-A',[a,b,c]]]),alias:new Map(),guid:new Map(),explicit:new Map()};
+ assert.deepEqual([...resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-A | 6-7/Б-В | 1'}]).items.keys()],[1]);
+ assert.deepEqual([...resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-A | 6+Б'}]).items.keys()],[1]);
+ const incomplete=resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-A | 6+Б | 3'}]);
+ assert.equal(incomplete.items.size,1);assert.equal(incomplete.details[0].shortfall,2);assert.equal(incomplete.fallback.length,0);
+ const wrong=resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-A | 99 | 1'}]);assert.equal(wrong.items.size,0);assert.equal(wrong.missing.length,1);
+ assert.equal(resolveRules(idx,[{color:'#ABCDEF',text:'DEMO-A | * | -1'}]).ambiguous.length,1);
+});
+test('TRB8 parser rejects truncated binary model, no claimed IFC conversion',()=>{
+ const {TRBModel,isTRB8}=run('({TRBModel,isTRB8})');
+ const buf=new ArrayBuffer(16);new Uint8Array(buf).set(new TextEncoder().encode('TRB8'),4);
+ assert(isTRB8(buf));return assert.rejects(new TRBModel(buf).scan(),/TRB8/);
 });

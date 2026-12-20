@@ -5,7 +5,7 @@ import base64
 
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
-SCRIPTS = ("ifc-engine.js", "spreadsheets.js", "inventory.js", "app.js")
+SCRIPTS = ("ifc-engine.js", "selection.js", "trb-engine.js", "spreadsheets.js", "inventory.js", "app.js")
 
 
 def build():
