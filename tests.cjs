@@ -76,3 +76,27 @@ test('TRB8 parser rejects truncated binary model, no claimed IFC conversion',()=
  const buf=new ArrayBuffer(16);new Uint8Array(buf).set(new TextEncoder().encode('TRB8'),4);
  assert(isTRB8(buf));return assert.rejects(new TRBModel(buf).scan(),/TRB8/);
 });
+
+test('Installed-list import aggregates row counts and explicit quantities by mark and axes',()=>{
+ const aggregate=run('aggregateImport');
+ const rows=[['DEMO','A','1'],['DEMO','A','1'],['DEMO','B','3'],['DEMO','B','0']];
+ const plan=aggregate(rows,{markCol:0,axisCol:'1',qtyCol:'2'});
+ assert.equal(plan.total,5);assert.equal(plan.invalid,0);
+ assert.deepEqual(plain(plan.values),['DEMO | A | 2','DEMO | B | 3']);
+ assert.deepEqual(plain(aggregate(rows,{markCol:0,countRows:true}).values),['DEMO | * | 4']);
+ assert.equal(aggregate([['DEMO','','']],{markCol:0,qtyCol:'2'}).invalid,1);
+});
+test('Repeated TRB GUIDs are counted once, with all raw IDs linked',()=>{
+ const guid='12345678-0000-0000-0000-123456789abc';
+ const p=(id,g,mark='DEMO')=>({id,guid:g,type:'IFCELEMENTASSEMBLY',isAssembly:true,properties:new Map(),coord:[id,0,0],mark});
+ const products=new Map([[1,p(1,guid)],[2,p(2,guid)],[3,p(3,'22345678-0000-0000-0000-123456789abc')]]);
+ const index=run('IFCModel.prototype.makeIndex').call({products,parent:new Map(),markOf:p=>p.mark,positionOf:p=>p.coord,axesOf:()=>({axisCodes:[],axisLabels:[],axisSource:'none'}),logicalIdentity:p=>p.guid},'auto','assembly');
+ assert.equal(index.total,2);assert.equal(index.rawCount,3);assert.equal(index.duplicateRecords,1);
+ assert.deepEqual(plain(index.byId.get(1).memberIds),[1,2]);assert.equal(index.byId.get(2),index.byId.get(1));
+ const selected=resolveRules(index,[{color:'#ABCDEF',text:'DEMO | 1\nDEMO | 1'}]);assert.equal(selected.items.size,2);
+ const exact=resolveRules(index,[{color:'#ABCDEF',text:guid.toUpperCase()}]);assert.equal(exact.items.size,1);
+ products.set(2,p(2,guid,'OTHER'));
+ const conflict=run('IFCModel.prototype.makeIndex').call({products,parent:new Map(),markOf:p=>p.mark,positionOf:p=>p.coord,axesOf:()=>({axisCodes:[],axisLabels:[],axisSource:'none'}),logicalIdentity:p=>p.guid},'auto','assembly');
+ assert.equal(resolveRules(conflict,[{color:'#ABCDEF',text:'DEMO | 1'}]).ambiguous.length,1);
+ assert.equal(resolveRules(conflict,[{color:'#ABCDEF',text:guid}]).ambiguous.length,1);
+});

@@ -2,7 +2,7 @@
   <img src="src/logo.png" width="104" alt="IFC Colorizer logo">
   <h1>IFC Colorizer</h1>
   <p><strong>Standalone IFC recoloring &amp; construction intelligence</strong></p>
-  <p>v2.2 Local · Single HTML · Offline · RU / EN</p>
+  <p>v2.2.1 Local · Single HTML · Offline · RU / EN</p>
   <p><a href="README.ru.md">Русский</a> · <a href="#run">Quick start</a> · <a href="SECURITY.md">Privacy</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
@@ -46,9 +46,15 @@ Use the actual letter alphabet and location code from the model. The optional Ex
 
 Recorded location codes are used first. For IFC straight IfcGrid polylines, the placement-origin tolerance is 50 mm (for known metre-based units). This is not a full geometric intersection or bay solver.
 
+## Installed-list reconciliation
+
+For an installation register, choose **Assemblies** as the object scope, then import the **base mark** (not a generated instance suffix), optional axes and the installed quantity. If each row represents a single installed object, use **one row = one instance**. Repeated marks with the same axis are summed; rows with different axes remain separate. Zero quantities are skipped and invalid quantities block import. Quantity requests are additive; selecting no quantity and disabling row counting intentionally selects all matching copies.
+
+The report shows selected and remaining unique instances, quantity coverage and shortfalls. Unselected model instances are not errors: they may represent work not yet installed. If location evidence is absent, sequential selection is deterministic, but cannot prove which physical duplicate was installed. Use real axis codes or GUIDs for that.
+
 ## TrimBIM support — experimental
 
-The app recognizes IFC-derived **TRB8** binaries with the tested layout, reads objects, location codes, marks, assembly/spatial relationships and supported property values, and edits per-geometry material indices. The result is a single **.trb** with its original geometry and property data, not a renamed IFC. TRB8 is proprietary; other versions/dialects may be rejected. Unsupported property types are omitted from the report. Visual appearance must be verified in Trimble Connect. Native IFC export from a TRB binary is not implemented; use the original IFC when IFC output is required. No online conversion or upload is used.
+The app recognizes IFC-derived **TRB8** binaries with the tested layout, reads objects, location codes, marks, assembly/spatial relationships and supported property values, and edits per-geometry material indices. The result is a single **.trb** with its original geometry and property data, not a renamed IFC. TRB8 is proprietary; other versions/dialects may be rejected. Unsupported property types are omitted from the report. Property targets are resolved by object ID and checked against available GUID properties. Repeated records sharing the same nonzero GUID, type, mark and axes are indexed as one instance; all matching geometric copies are colored. Inconsistent identity data blocks affected requests. TRB defaults to assembly scope if assemblies exist. Raw records and logical counts are distinguished. Visual appearance must be verified in Trimble Connect. Native IFC export from a TRB binary is not implemented; use the original IFC when IFC output is required. No online conversion or upload is used.
 
 ## Source and build
 

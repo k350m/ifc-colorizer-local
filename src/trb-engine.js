@@ -43,10 +43,12 @@ class TRBModel{
    for(let k=0;k<v.n;k++){const a=b.at(v,k,8),ki=b.u(a),type=b.u(a+4);if(ki>=keys.length)trbFail();fields.push({key:keys[ki],norm:normKey(keys[ki]),type,pset:setNames[si]});}
    definition.push(fields);
   }
-  const slotsToObjects=new Int32Array(ov.n).fill(-1),entries=new Array(ov.n),selectedKeys=new Set([...preferred,'assemblypos','shippingtag','material','materialgrade','profile','profilename','assemblycastunitpositioncode','positioncode','guid']);
+  const descriptorsByObject=new Int32Array(ov.n).fill(-1),entries=new Array(ov.n),selectedKeys=new Set([...preferred,'assemblypos','shippingtag','material','materialgrade','profile','profilename','assemblycastunitpositioncode','positioncode','guid']);
+  // Property groups target actual object IDs, not the ordinal in the sorted descriptor table.
+  for(let j=0;j<ov.n;j++){const sl=b.at(slots,j,8),oi=b.u(sl),di=b.u(sl+4);if(oi>=ov.n||descriptorsByObject[oi]!==-1||di>=descriptors.n)trbFail();descriptorsByObject[oi]=di;}
   for(let j=0;j<ov.n;j++){
-   const a=b.at(ov,j,64),id=j+1,sourceId=b.u(a+4),ti=b.u(a+8),sl=b.at(slots,j,8),slot=b.u(sl),di=b.u(sl+4);
-   if(sourceId!==j||ti>=types.length||slot>=ov.n||slotsToObjects[slot]!==-1||di>=descriptors.n)trbFail();slotsToObjects[slot]=j;
+   const a=b.at(ov,j,64),id=j+1,sourceId=b.u(a+4),ti=b.u(a+8),di=descriptorsByObject[j],slot=j;
+   if(sourceId!==j||ti>=types.length||di<0||di>=descriptors.n)trbFail();
    const desc=b.at(descriptors,di,20),ni=b.u(desc+8),tagi=b.u(desc+12);if(ni>=names.length||tagi>=tags.length)trbFail();
    const coord=[b.f(a+16),b.f(a+24),b.f(a+32)];if(!coord.every(Number.isFinite))trbFail();
    const type=types[ti],isAssembly=type==='IFCELEMENTASSEMBLY',guid=trbGuid(b.bytes.subarray(guids.p+16*j,guids.p+16*j+16));
@@ -70,9 +72,12 @@ class TRBModel{
    if(!fields||fields.length!==vv.n)trbFail();
    const useful=[];
    for(let k=0;k<fields.length;k++){const d=fields[k];if(selectedKeys.has(d.norm)||axisPropertyKeys.test(d.norm)){const v=value(d.type,b.u(vv.p+k*4));if(v&&v!=='Undefined'&&v!=='-')useful.push([d.norm,v]);}}
-   for(let k=0;k<targets.n;k++){const slot=b.u(targets.p+4*k);if(slot>=entries.length)trbFail();entries[slot].push([di,vv.p]);const p=this.entities.get(slotsToObjects[slot]+1);for(const [key,v] of useful)if(!p.properties.has(key))p.properties.set(key,v);}
+   for(let k=0;k<targets.n;k++){const slot=b.u(targets.p+4*k);if(slot>=entries.length)trbFail();entries[slot].push([di,vv.p]);const p=this.entities.get(slot+1);for(const [key,v] of useful)if(!p.properties.has(key))p.properties.set(key,v);}
    if(j%20000===0){progress(30+55*j/sets.n,'TRB: properties / свойства');await tick();}
   }
+  let validatedGUIDs=0,invalidGUIDs=0;
+  for(const p of this.entities.values()){const propGUID=p.properties.get('guid');if(propGUID&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(propGUID)){validatedGUIDs++;if(propGUID.toLowerCase()!==p.guid.toLowerCase())invalidGUIDs++;}}
+  this.guidValidation={validatedGUIDs,invalidGUIDs};if(invalidGUIDs)throw Error('TRB8: GUID/property association validation failed; refusing to misassign objects.');
   for(const d of definition)for(const f of d)if(f.type===5)this.markKeys.set(f.norm,f.key);
   // TRB stores parent/child relationship kinds. Do not invent physical connection pairs.
   for(let j=0;j<rv.n;j++){const a=b.at(rv,j,12),from=b.u(a)+1,to=b.u(a+4)+1,kind=b.u(a+8);if(from>ov.n||to>ov.n||from===to)trbFail();
@@ -82,6 +87,9 @@ class TRBModel{
    if(kind===2)this.containers.set(to,from);
   }
   for(const p of this.products.values()){const material=p.properties.get('material')||p.properties.get('materialgrade');if(material)this.materials.set(p.id,material);}
+  this.assemblyRecordCount=0;const assemblyGUIDs=new Set();for(const p of this.products.values())if(p.isAssembly){this.assemblyRecordCount++;assemblyGUIDs.add(this.logicalIdentity(p)||'ID:'+p.id);}
+  this.assemblyIdentityCount=assemblyGUIDs.size;
+  if(this.assemblyRecordCount>this.assemblyIdentityCount)this.warnings.push('TRB: '+(this.assemblyRecordCount-this.assemblyIdentityCount)+' repeated assembly GUID records; consistent copies are grouped for selection / повторных записей GUID сборок; согласованные копии учитываются вместе.');
   this.warnings.push('TRB8 • Experimental / Экспериментально: native material export, no IFC conversion; geometry and properties are retained in the original binary model. Test in Trimble Connect.');
   progress(100,'TRB: ready / готово');return this;
  }
@@ -89,7 +97,8 @@ class TRBModel{
  async buildInventory(progress=()=>{}){progress(100);return this;}
  entityInfo(id){return this.entities.get(id)||null;}
  xyz(id){return {o:this.entities.get(id)?.coord||[0,0,0]};}
- positionOf(p){return p.coord;}
+ positionOf(p){return this.entities.get(IFCModel.prototype.positionProduct.call(this,p).placement)?.coord||p.coord;}
+ logicalIdentity(p){return p.guid&&p.guid!=='00000000-0000-0000-0000-000000000000'?p.guid:null;}
  parentAssembly(id){return IFCModel.prototype.parentAssembly.call(this,id);}
  spatialContainer(id){return IFCModel.prototype.spatialContainer.call(this,id);}
  unitName(){return '';}
@@ -97,12 +106,15 @@ class TRBModel{
  markOf(p,field){
   if(field==='name')return p.name;if(field==='tag')return p.tag;if(field.startsWith('prop:')){const key=field.slice(5);return p.properties.get(key)||p.propertySets.flat().find(f=>normKey(f.key)===key)?.value||'';}
   if(p.isAssembly)return p.properties.get('assemblycastunitmark')||p.properties.get('mark')||p.properties.get('assemblymark')||p.tag||p.name;
-  return p.properties.get('assemblymark')||p.properties.get('assemblypos')||p.properties.get('mark')||p.tag||p.name;
+  return p.properties.get('assemblypos')||p.properties.get('assemblymark')||p.properties.get('mark')||p.tag||p.name;
  }
  makeIndex(...args){return IFCModel.prototype.makeIndex.apply(this,args);}
- async recolor(selected,base,progress=()=>{}){
+ async recolor(selected,base,progress=()=>{},index){
   const b=this.b,geo=this.geo,pal=this.palette,colors=new Map();
-  for(const [root,color] of selected){for(const id of descendants(this,root))colors.set(id,color);}
+  if(!index)throw Error('TRB8: selection index required');
+  const members=id=>index.byId.get(id)?.memberIds||[id];
+  const geometryFor=root=>{const ids=new Set();for(const member of members(root))for(const id of descendants(this,member))ids.add(id);return ids;};
+  for(const [root,color] of selected){for(const id of geometryFor(root))colors.set(id,color);}
   const copy=b.buffer.slice(0),view=new DataView(copy),bytes=new Uint8Array(copy),newMaterials=[],cache=new Map(),supportedProducts=new Set(),appliedColors=new Map();
   let changed=0,styled=0;
   const materialFor=(mi,color)=>{
@@ -121,7 +133,7 @@ class TRBModel{
   if(offset-pal.field>0xffffffff)trbFail();
   new DataView(vec.buffer).setUint32(pad,pal.n+newMaterials.length,true);vec.set(b.bytes.subarray(pal.p,pal.p+pal.n*20),pad+4);
   newMaterials.forEach((v,j)=>vec.set(v,pad+4+(pal.n+j)*20));view.setUint32(pal.field,offset-pal.field,true);
-  const rootResults=[];for(const [id,color] of selected){let geometry=0,applied=0,other=0,unsupported=0;for(const child of descendants(this,id)){const p=this.products.get(child);if(!p?.rep)continue;geometry++;if(!supportedProducts.has(child))unsupported++;else if((appliedColors.get(child)||base)===color)applied++;else other++;}rootResults.push({id,color,geometry,applied,other,unsupported});}
+  const rootResults=[];for(const [id,color] of selected){let geometry=0,applied=0,other=0,unsupported=0;for(const child of geometryFor(id)){const p=this.products.get(child);if(!p?.rep)continue;geometry++;if(!supportedProducts.has(child))unsupported++;else if((appliedColors.get(child)||base)===color)applied++;else other++;}rootResults.push({id,color,geometry,applied,other,unsupported});}
   const products=[...this.products.values()].filter(p=>p.rep).length;
   progress(100,'TRB: ready / готово');
   return {parts:[bytes,vec],stats:{products,selected:appliedColors.size,supportedProducts:supportedProducts.size,unsupportedProducts:products-supportedProducts.size,baselineProducts:supportedProducts.size-appliedColors.size,selectedRoots:selected.size,selectedRootsComplete:rootResults.filter(r=>r.geometry>0&&r.applied===r.geometry).length,selectedRootsPartial:rootResults.filter(r=>r.applied>0&&r.applied<r.geometry).length,selectedRootsFailed:rootResults.filter(r=>!r.applied).length,originalStylesCovered:pal.n,originalStylesTotal:pal.n,styled,changed,newEntities:newMaterials.length},warnings:['TRB8 experimental export / экспериментальная выгрузка. Verify visual colors in Trimble Connect; no IFC conversion.'],rootResults,appliedColors,supportedProducts};

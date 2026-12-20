@@ -1,3 +1,12 @@
+# 2.2.1 Local
+
+- Fixed TRB8 descriptors and property association by object ID; validate available GUID properties against binary UUIDs.
+- Group consistent repeated GUID records as one selectable instance, recolor every geometric copy, and block affected requests when identity data conflicts.
+- Excel installation-register import sums repeated mark/axis quantities; optional one-row-per-instance mode, quantity validation and preview.
+- Report remaining instances, quantity coverage, shortages and raw record counts separately from unique instances.
+- Default to assembly scope for TRB models containing assemblies; derive assembly coordinates from geometry-bearing descendants.
+- Native TRB8 export was re-read and material indices checked locally. Viewer compatibility remains experimental; no TRB-to-IFC conversion.
+
 # 2.2 Local
 
 - Added quantity-limited selection, deterministic allocation across color groups, and explicit shortage reporting.
