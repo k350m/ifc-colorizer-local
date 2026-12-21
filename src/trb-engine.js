@@ -115,6 +115,7 @@ class TRBModel{
   const members=id=>index.byId.get(id)?.memberIds||[id];
   const geometryFor=root=>{const ids=new Set();for(const member of members(root))for(const id of descendants(this,member))ids.add(id);return ids;};
   for(const [root,color] of selected){for(const id of geometryFor(root))colors.set(id,color);}
+  const preserveOriginal=base===null;
   const copy=b.buffer.slice(0),view=new DataView(copy),bytes=new Uint8Array(copy),newMaterials=[],cache=new Map(),supportedProducts=new Set(),appliedColors=new Map();
   let changed=0,styled=0;
   const materialFor=(mi,color)=>{
@@ -125,17 +126,17 @@ class TRBModel{
    const idx=pal.n+newMaterials.length;newMaterials.push(record);cache.set(key,idx);return idx;
   };
   for(let j=0;j<geo.n;j++){const a=geo.p+20*j,id=b.u(a+4)+1,p=this.products.get(id);if(!p)continue;
-   const color=colors.get(id)||base,mi=b.u(a+12);view.setUint32(a+12,materialFor(mi,color),true);changed++;styled++;supportedProducts.add(id);if(colors.has(id)&&color!==base)appliedColors.set(id,color);
+   supportedProducts.add(id);const color=colors.get(id)||base;if(color!==null){const mi=b.u(a+12);view.setUint32(a+12,materialFor(mi,color),true);changed++;styled++;if(colors.has(id)&&color!==base)appliedColors.set(id,color);}
    if(j%25000===0){progress(90*j/geo.n,'TRB: recoloring / раскраска');await tick();}
   }
   // FlatBuffers uoffsets are relative to the field and point forward. Append an aligned replacement material vector.
   const pad=(4-copy.byteLength%4)%4,vec=new Uint8Array(pad+4+20*(pal.n+newMaterials.length));const offset=copy.byteLength+pad;
-  if(offset-pal.field>0xffffffff)trbFail();
+  if(newMaterials.length&&offset-pal.field>0xffffffff)trbFail();
   new DataView(vec.buffer).setUint32(pad,pal.n+newMaterials.length,true);vec.set(b.bytes.subarray(pal.p,pal.p+pal.n*20),pad+4);
-  newMaterials.forEach((v,j)=>vec.set(v,pad+4+(pal.n+j)*20));view.setUint32(pal.field,offset-pal.field,true);
+  newMaterials.forEach((v,j)=>vec.set(v,pad+4+(pal.n+j)*20));if(newMaterials.length)view.setUint32(pal.field,offset-pal.field,true);
   const rootResults=[];for(const [id,color] of selected){let geometry=0,applied=0,other=0,unsupported=0;for(const child of geometryFor(id)){const p=this.products.get(child);if(!p?.rep)continue;geometry++;if(!supportedProducts.has(child))unsupported++;else if((appliedColors.get(child)||base)===color)applied++;else other++;}rootResults.push({id,color,geometry,applied,other,unsupported});}
   const products=[...this.products.values()].filter(p=>p.rep).length;
   progress(100,'TRB: ready / готово');
-  return {parts:[bytes,vec],stats:{products,selected:appliedColors.size,supportedProducts:supportedProducts.size,unsupportedProducts:products-supportedProducts.size,baselineProducts:supportedProducts.size-appliedColors.size,selectedRoots:selected.size,selectedRootsComplete:rootResults.filter(r=>r.geometry>0&&r.applied===r.geometry).length,selectedRootsPartial:rootResults.filter(r=>r.applied>0&&r.applied<r.geometry).length,selectedRootsFailed:rootResults.filter(r=>!r.applied).length,originalStylesCovered:pal.n,originalStylesTotal:pal.n,styled,changed,newEntities:newMaterials.length},warnings:['TRB8 experimental export / экспериментальная выгрузка. Verify visual colors in Trimble Connect; no IFC conversion.'],rootResults,appliedColors,supportedProducts};
+  return {parts:newMaterials.length?[bytes,vec]:[bytes],stats:{products,selected:appliedColors.size,supportedProducts:supportedProducts.size,unsupportedProducts:products-supportedProducts.size,preserveOriginal,baselineProducts:preserveOriginal?0:supportedProducts.size-appliedColors.size,preservedProducts:preserveOriginal?products-appliedColors.size:0,selectedRoots:selected.size,selectedRootsComplete:rootResults.filter(r=>r.geometry>0&&r.applied===r.geometry).length,selectedRootsPartial:rootResults.filter(r=>r.applied>0&&r.applied<r.geometry).length,selectedRootsFailed:rootResults.filter(r=>!r.applied).length,originalStylesCovered:preserveOriginal?0:pal.n,originalStylesTotal:pal.n,styled,changed,newEntities:newMaterials.length},warnings:['TRB8 experimental export / экспериментальная выгрузка. Verify visual colors in Trimble Connect; no IFC conversion.'],rootResults,appliedColors,supportedProducts};
  }
 }

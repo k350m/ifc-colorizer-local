@@ -100,3 +100,5 @@ test('Repeated TRB GUIDs are counted once, with all raw IDs linked',()=>{
  assert.equal(resolveRules(conflict,[{color:'#ABCDEF',text:'DEMO | 1'}]).ambiguous.length,1);
  assert.equal(resolveRules(conflict,[{color:'#ABCDEF',text:guid}]).ambiguous.length,1);
 });
+
+require('./tests-preserve.cjs');

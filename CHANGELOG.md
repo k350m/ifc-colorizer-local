@@ -1,3 +1,9 @@
+# 2.2.2 Local
+
+- Optional original-color preservation for IFC and experimental TRB8; only selected geometry is recolored.
+- Preserve shared source geometry/styles and original TRB material indices; empty selection is an exact no-op.
+- RU/EN controls, instance and export reports, and regression coverage.
+
 # 2.2.1 Local
 
 - Fixed TRB8 descriptors and property association by object ID; validate available GUID properties against binary UUIDs.

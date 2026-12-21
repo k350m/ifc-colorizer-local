@@ -2,11 +2,16 @@
   <img src="src/logo.png" width="104" alt="IFC Colorizer logo">
   <h1>IFC Colorizer</h1>
   <p><strong>Standalone IFC recoloring &amp; construction intelligence</strong></p>
-  <p>v2.2.1 Local · Single HTML · Offline · RU / EN</p>
+  <p>v2.2.2 Local · Single HTML · Offline · RU / EN</p>
   <p><a href="README.ru.md">Русский</a> · <a href="#run">Quick start</a> · <a href="SECURITY.md">Privacy</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
 ---
+
+## Keep original colors
+
+Enable **Keep original colors of unselected objects** to recolor only the selected instances and their geometry. Other objects retain their original styles and material indices. The baseline color picker is disabled while this option is enabled. Uncheck it to apply a common baseline color as before. An empty selection in preserve mode produces an unchanged model. TRB8 export remains experimental.
+
 
 ## Run
 
