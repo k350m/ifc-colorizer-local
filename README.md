@@ -1,12 +1,14 @@
 <div align="center">
-  <img src="src/logo.png" width="104" alt="IFC Colorizer logo">
-  <h1>IFC Colorizer</h1>
+  <img src="src/logo.png" width="104" alt="PozSync logo">
+  <h1>PozSync</h1>
   <p><strong>Standalone IFC recoloring &amp; construction intelligence</strong></p>
-  <p>v2.2.3 Local · Single HTML · Offline · RU / EN</p>
+  <p>v2.2.4 Local · Single HTML · Offline · RU / EN</p>
   <p><a href="README.ru.md">Русский</a> · <a href="#run">Quick start</a> · <a href="SECURITY.md">Privacy</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
 ---
+
+PozSync is the new product name. Existing repository, Pages URL and filename `IFC_Colorizer.html` remain unchanged for compatibility.
 
 ## Keep original colors
 

@@ -1,4 +1,4 @@
-/* IFC Colorizer: offline STEP parser and non-destructive style editor. */
+/* PozSync: offline STEP parser and non-destructive style editor. */
 'use strict';
 const REF = /^#(\d+)$/;
 const idOf = x => {const m=String(x||'').trim().match(REF);return m?+m[1]:0;};
@@ -87,7 +87,7 @@ class Recolor{
  create(type,args){const id=++this.next;this.newRecords.push('#'+id+'= '+type+'('+args.join(',')+');\n');return id;}
  change(id,type,args){this.replacements.set(id,'#'+id+'= '+type+'('+args.join(',')+');');}
  style(color,transparency=0){const key=color+'|'+transparency;if(this.palette.has(key))return this.palette.get(key);const rgb=[1,3,5].map(i=>(parseInt(color.slice(i,i+2),16)/255).toFixed(7));let c=this.create('IFCCOLOURRGB',['$',...rgb]);// Use rendering style, matching the Tekla export; both surface and diffuse colours explicit.
- let shading=this.create('IFCSURFACESTYLERENDERING',['#'+c,String(transparency)+ (Number.isInteger(transparency)?'.':''),'#'+c,'$','$','$','IFCNORMALISEDRATIOMEASURE(0.00390625)','IFCSPECULAREXPONENT(10.)','.NOTDEFINED.']);let ss=this.create('IFCSURFACESTYLE',["'IFC Colorizer "+color+"'",'.BOTH.',list([shading])]);let assignment=this.m.schema==='IFC2X3'?this.create('IFCPRESENTATIONSTYLEASSIGNMENT',[list([ss])]):ss;this.palette.set(key,assignment);return assignment;}
+ let shading=this.create('IFCSURFACESTYLERENDERING',['#'+c,String(transparency)+ (Number.isInteger(transparency)?'.':''),'#'+c,'$','$','$','IFCNORMALISEDRATIOMEASURE(0.00390625)','IFCSPECULAREXPONENT(10.)','.NOTDEFINED.']);let ss=this.create('IFCSURFACESTYLE',["'PozSync "+color+"'",'.BOTH.',list([shading])]);let assignment=this.m.schema==='IFC2X3'?this.create('IFCPRESENTATIONSTYLEASSIGNMENT',[list([ss])]):ss;this.palette.set(key,assignment);return assignment;}
  paintIndexed(source,target,color){const maps=this.indexedByItem.get(source)||[];if(!maps.length)return;let pal=this.indexedPalette.get(color);if(!pal){const rgb=[1,3,5].map(i=>(parseInt(color.slice(i,i+2),16)/255).toFixed(7));pal=this.create('IFCCOLOURRGBLIST',['(('+rgb.join(',')+'))']);this.indexedPalette.set(color,pal);}
  for(const id of maps){const r=this.m.get(id),a=r.a.slice();a[0]='#'+target;a[2]='#'+pal;a[3]=a[3].replace(/\d+/g,'1');if(source===target)this.change(id,r.t,a);else this.create(r.t,a);}
  }

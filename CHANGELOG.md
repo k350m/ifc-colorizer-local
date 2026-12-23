@@ -1,3 +1,8 @@
+# 2.2.4 Local
+
+- Rebrand the free standalone edition to PozSync. The existing repository, Pages URL and HTML filename remain compatible.
+- Update Russian and English documentation and the application identity. No PWA or commercial 3D features added.
+
 # 2.2.3 Local
 
 - Fix exact-vs-quantity allocation priority and duplicate IFC GUID ambiguity; reject conflicting colors on overlapping geometry before output.

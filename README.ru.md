@@ -1,12 +1,14 @@
 <div align="center">
-  <img src="src/logo.png" width="104" alt="Логотип IFC Colorizer">
-  <h1>IFC Colorizer</h1>
+  <img src="src/logo.png" width="104" alt="Логотип PozSync">
+  <h1>PozSync</h1>
   <p><strong>Автономная раскраска IFC и аналитика металлоконструкций</strong></p>
-  <p>v2.2.3 Local · Один HTML · Без интернета · RU / EN</p>
+  <p>v2.2.4 Local · Один HTML · Без интернета · RU / EN</p>
   <p><a href="README.md">English</a> · <a href="#запуск">Запуск</a> · <a href="SECURITY.md">Конфиденциальность</a> · <a href="CHANGELOG.md">История изменений</a></p>
 </div>
 
 ---
+
+PozSync — новое название продукта. URL репозитория, сайта и имя `IFC_Colorizer.html` сохранены для совместимости.
 
 ## Сохранение исходных цветов
 
