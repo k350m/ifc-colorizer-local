@@ -95,6 +95,7 @@ for(const schema of ['IFC2X3','IFC4']){
   // Classic mode still recolors unselected geometry and uses the old default.
   const baseline=await new Recolor(m,BASE).run(plan),bm=await new IFCModel(baseline.parts.join('')).scan();
   assert(painted(bm,102,'128,128,128'));assert.equal(baseline.stats.preservedProducts,0);
+
   assert.equal(baseline.stats.baselineProducts,m.products.size-plan.size);
  });
 }
@@ -123,6 +124,7 @@ test('Keep original colors: TRB8 material-index isolation including selected log
  assert.deepEqual(Buffer.concat((await model.recolor(new Map(),null,()=>{},index)).parts.map(x=>Buffer.from(x))),snapshot);
  const baseline=await model.recolor(plan,BASE,()=>{},index);
  assert.equal(baseline.stats.baselineProducts,1);assert.equal(baseline.stats.preservedProducts,0);
+ const same=await model.recolor(new Map([[1,BASE]]),BASE,()=>{},index);assert.equal(same.stats.targetApplied,2);assert.equal(same.stats.selectedRootsComplete,1);
 });
 test('Keep original colors: RU/EN control and report wiring are present in standalone HTML',()=>{
  const html=fs.readFileSync(path.join(__dirname,'IFC_Colorizer.html'),'utf8');
@@ -171,7 +173,34 @@ test('Keep original colors: functional UI, export and report in both languages',
   const elements=sheets.find(s=>s.name===(language==='ru'?'Детали':'Elements'));
   const col=elements.headers.indexOf(language==='ru'?'Цвет после экспорта':'Exported color');
   assert.equal([...elements.rows].find(r=>r[0]===102)[col],language==='ru'?'Исходные цвета':'Original colors');
+  // The first actual numeric data row must not be mistaken for a second header.
+  get('importSheet').value='0';run("spreadsheet={read:async()=>[['Mark','Quantity','Other'],['101','2','3'],['102','4','5']]};");
+  await run('readImportSheet()');assert.equal(Number(get('importStart').value),2);
+  assert.equal(run('importPlan().total'),6);
+  get('importFilterCol').value='0';get('importStart').value='1.5';run('updateImportFilter()');assert.equal(get('applyImport').disabled,true);
+  run("spreadsheet={read:async()=>{throw Error('synthetic bad sheet')}}");await run('readImportSheet()');assert.equal(get('importFields').hidden,true);assert.equal(get('applyImport').disabled,true);
   get('keepOriginal').checked=false;run('updateControls()');
   assert.equal(get('base').disabled,false);assert.equal(run('baselineColor()'),BASE);
  }
+});
+
+test('IFC2X3/IFC4 recoloring preserves source transparency and indexed opacity',async()=>{
+ for(const schema of ['IFC2X3','IFC4']){
+  const {source}=fixture(schema),model=await new IFCModel(source).scan();
+  const out=await new Recolor(model,BASE).run(new Map([[101,'#FF0000'],[104,'#0000FF']]));
+  const reopened=await new IFCModel(out.parts.join('')).scan();
+  for(const id of [101,102,104]){
+   const all=reachable(reopened,reopened.products.get(id).rep),ts=[];
+   for(const g of all)for(const sid of reopened.styles.get(g)||[])for(const n of reachable(reopened,sid)){
+    const r=reopened.get(n);if(/^IFCSURFACESTYLE(?:SHADING|RENDERING)$/.test(r.t))ts.push(Number(r.a[1]));
+   }
+   assert(ts.length);assert(ts.every(v=>v===0.35),'Unexpected opacity: '+ts);
+  }
+  if(schema==='IFC4')for(const id of reopened.indexed){const r=reopened.get(id);assert.equal(Number(r.a[1]),0.6);assert.equal(r.a[3],'(1,1,1,1)');}
+ }
+});
+test('IFC export refuses conflicting colors on overlapping geometry instead of silently overriding',async()=>{
+ const {source}=fixture('IFC2X3'),m=await new IFCModel(source).scan();
+ m.children.set(999,[101]);m.children.set(998,[101]);
+ await assert.rejects(new Recolor(m,BASE).run(new Map([[999,'#FF0000'],[998,'#00FF00']])),/conflict/i);
 });

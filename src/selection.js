@@ -30,7 +30,7 @@ function splitRequests(text){
 function parseSelection(raw){
  const fields=raw.split('|').map(x=>x.trim());
  const mark=fields[0];let axis='',qty=null;
- if(fields.length===2){if(/^\d+$/.test(fields[1]))qty=Number(fields[1]);else axis=fields[1];}
+ if(fields.length===2){if(/^[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/.test(fields[1]))qty=/^\d+$/.test(fields[1])?Number(fields[1]):NaN;else axis=fields[1];}
  else if(fields.length===3){axis=fields[1];if(fields[2])qty=/^\d+$/.test(fields[2])?Number(fields[2]):NaN;}
  if(axis==='*')axis='';
  if(!mark||fields.length>3||fields.length>1&&!axis&&qty===null||qty!==null&&(!Number.isSafeInteger(qty)||qty<1||qty>100000000)||axis.includes('+')&&axis.split('+').some(s=>!s.trim()))return {invalid:true,mark,axis,qty};
@@ -41,15 +41,15 @@ const uuidRE=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const lookupGuid=v=>uuidRE.test(v)?v.toLowerCase():v;
 // Spreadsheet quantities are additive, unlike duplicate manual requests.
 function aggregateImport(rows,{markCol,axisCol='',qtyCol='',countRows=false}){
- const requests=new Map();let total=0,invalid=0;
+ const requests=new Map();let total=0,invalid=0;const cols=[String(markCol),...(axisCol===''?[]:[String(axisCol)]),...(qtyCol===''?[]:[String(qtyCol)])];if(new Set(cols).size!==cols.length)return {values:[],total:0,invalid:1,counted:qtyCol!==''||countRows};
  for(const r of rows){
   const mark=String(r[markCol]??'').trim(),axis=axisCol===''?'':axisNorm(r[axisCol]??''),counted=qtyCol!==''||countRows;
   if(!mark)continue;
-  const rawQty=qtyCol===''?'1':String(r[qtyCol]??'').trim(),qty=counted&&/^\d+$/.test(rawQty)?Number(rawQty):null;
-  if(/[|\r\n;]/.test(mark)||/[|\r\n;]/.test(axis)||counted&&(!Number.isSafeInteger(qty)||qty<0||qty>100000000)){invalid++;continue;}
+  const rawQty=qtyCol===''?'1':String(r[qtyCol]??'').trim(),qty=counted&&/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(rawQty)?Number(rawQty):null;
+  if(/[|\r\n;]/.test(mark)||!counted&&!axis&&/[,\t]/.test(mark)||/[|\r\n;]/.test(axis)||counted&&(!Number.isSafeInteger(qty)||qty<0||qty>100000000)){invalid++;continue;}
   if(counted&&qty===0)continue;
   const key=JSON.stringify([normalizeAlias(mark),axis]),prior=requests.get(key);
-  if(prior&&counted){prior.qty+=qty;if(prior.qty>100000000)invalid++;}
+  if(prior&&counted){if(prior.qty+qty>100000000){invalid++;continue;}prior.qty+=qty;}
   else if(!prior)requests.set(key,{mark,axis,qty:counted?qty:null});
   if(counted)total+=qty;
  }
@@ -59,10 +59,18 @@ function aggregateImport(rows,{markCol,axisCol='',qtyCol='',countRows=false}){
 function resolveRules(index,rules){
  let visual=null;const suggest=key=>{if(!visual){visual=new Map();for(const k of new Set([...index.groups.keys(),...index.alias.keys()])){const v=confusableKey(k);if(!visual.has(v))visual.set(v,[]);visual.get(v).push(k);}}return (visual.get(confusableKey(key))||[]).filter(x=>x!==key).slice(0,8);};
  const items=new Map(),missing=[],ambiguous=[],generated=[],conflicts=[],matched=[],details=[],groupStats=[],fallback=[];
+ const reserved=new Set();
+ for(const group of rules)for(const token of splitRequests(group.text)){
+  const req=parseSelection(token);if(req.invalid)continue;const key=normalizeAlias(req.mark),direct=index.guid.get(lookupGuid(req.mark));
+  const hits=direct?[direct]:/\/\d+$/.test(key)?index.alias.get(key)||[]:[];
+  if(hits.length!==1||hits[0].identityConflict||index.guidConflicts?.has(lookupGuid(req.mark)))continue;
+  const item=hits[0];if(req.axis&&!(item.axisSource&&item.axisSource!=='none'&&axisMatch(item,req.axis))&&!(req.qty!==null&&(!item.axisSource||item.axisSource==='none')))continue;
+  reserved.add(item.id);
+ }
  for(let gi=0;gi<rules.length;gi++){
   const g=rules[gi];if(!validColor(g.color))throw Error('Invalid color');
   const raw=splitRequests(g.text),requests=new Map(),ids=new Set();let found=0,miss=0,amb=0,gen=0,n=0;
-  for(const token of raw){const req=parseSelection(token),direct=index.guid.has(lookupGuid(req.mark))||guidRE.test(req.mark)||uuidRE.test(req.mark),key=direct?'GUID:'+lookupGuid(req.mark):normalizeAlias(req.mark);const canonical=req.invalid?'INVALID:'+token:[key,req.axis,req.qty].join('|');if(!requests.has(canonical))requests.set(canonical,{token,req,key});else if(!req.invalid&&req.qty!==null){const prior=requests.get(canonical);prior.req.qty+=req.qty;prior.token=prior.req.mark+' | '+(prior.req.axis||'*')+' | '+prior.req.qty;if(prior.req.qty>100000000)prior.req.invalid=true;}}
+  for(const token of raw){const req=parseSelection(token),direct=index.guid.has(lookupGuid(req.mark))||guidRE.test(req.mark)||uuidRE.test(req.mark),key=direct?'GUID:'+lookupGuid(req.mark):normalizeAlias(req.mark);const canonical=req.invalid?'INVALID:'+token:[key,req.axis,req.qty===null?'all':'quantity'].join('|');if(!requests.has(canonical))requests.set(canonical,{token,req,key});else if(!req.invalid&&req.qty!==null){const prior=requests.get(canonical);prior.req.qty+=req.qty;prior.token=prior.req.mark+' | '+(prior.req.axis||'*')+' | '+prior.req.qty;if(prior.req.qty>100000000)prior.req.invalid=true;}}
   for(const {token,req} of requests.values()){
    const key=normalizeAlias(req.mark),direct=index.guid.get(lookupGuid(req.mark)),individual=!!direct||/\/\d+$/.test(key);
    let hits=direct?[direct]:index.alias.get(key)||index.groups.get(key)||index.explicit.get(norm(req.mark))||[];
@@ -80,7 +88,7 @@ function resolveRules(index,rules){
    }
    if(status==='found'&&req.qty!==null){
     // Repeated count rules allocate distinct instances in the index order; exact rules still detect overlaps.
-    hits=hits.filter(i=>!items.has(i.id)).slice(0,req.qty);
+    hits=hits.filter(i=>individual?(!items.has(i.id)||items.get(i.id)!==g.color.toUpperCase()):!items.has(i.id)&&!reserved.has(i.id)).slice(0,req.qty);
     shortfall=req.qty-hits.length;if(shortfall>0)status='missing';
    }
    if(status==='found'&&!hits.length)status='missing';
@@ -88,8 +96,8 @@ function resolveRules(index,rules){
    if(status==='ambiguous'){ambiguous.push(token);amb++;}
    else if(status==='missing'){missing.push(token+(shortfall?' (−'+shortfall+')':''));miss++;}
    else found++;
-   const d={group:gi,token,status,count:hits.length,available,requestedQty:req.qty,axis:req.axis,mode,shortfall,generated:needConfirm,ids:hits.map(i=>i.id),suggestions:!available&&status==='missing'?suggest(key):[]};
-   if(status==='missing'&&req.qty!==null&&!shortfall){d.shortfall=req.qty-hits.length;}
+   const d={group:gi,token,status,count:hits.length,available,requestedQty:req.invalid?null:req.qty,axis:req.axis,mode,shortfall,generated:needConfirm,ids:hits.map(i=>i.id),suggestions:!available&&status==='missing'?suggest(key):[]};
+   if(status==='missing'&&!req.invalid&&req.qty!==null&&!shortfall){d.shortfall=req.qty-hits.length;}
    details.push(d);
    for(const item of hits){const color=g.color.toUpperCase();if(items.has(item.id)&&items.get(item.id)!==color)conflicts.push(item.alias);items.set(item.id,color);ids.add(item.id);n++;}
   }
@@ -132,3 +140,20 @@ function ifcAxesForItem(m,p){
  for(const g of grids)for(const axis of g.axes)if(axis.segments.some(s=>{const x=pt[0]-s.a[0],y=pt[1]-s.a[1],t=Math.max(0,Math.min(1,(x*s.dx+y*s.dy)/s.len));return Math.hypot(x-t*s.dx,y-t*s.dy)<=tol;}))labels.add(axis.label);
  return {axisCodes:[],axisLabels:[...labels],axisSource:'grid'};
 }
+
+// Physical geometry may be shared by multiple selected roots (nested assemblies,
+// coverings or TRB copies). Never apply an arbitrary last color.
+function physicalColors(model,selected,index){
+ const colors=new Map();
+ for(const [root,raw] of selected){
+  if(!validColor(raw))throw Error('Invalid color');
+  if(index?.byId.get(root)?.identityConflict)throw Error('GUID identity conflict: '+root);
+  const stack=[...(index?.byId.get(root)?.memberIds||[root])],seen=new Set(),color=raw.toUpperCase();
+  while(stack.length){const id=stack.pop();if(seen.has(id))continue;seen.add(id);
+   if(model.products.get(id)?.rep){if(colors.has(id)&&colors.get(id)!==color)throw Error('Geometry color conflict: #'+id);colors.set(id,color);}
+   for(const child of model.children.get(id)||[])stack.push(child);
+  }
+ }
+ return colors;
+}
+function requestLabel(d,T){return d.status==='found'?T('Найдено полностью','Fully matched'):d.status==='ambiguous'?T('Неоднозначно','Ambiguous'):d.count>0?T('Частично найдено','Partially matched'):T('Не найдено','Not found');}

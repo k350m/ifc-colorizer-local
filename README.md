@@ -2,7 +2,7 @@
   <img src="src/logo.png" width="104" alt="IFC Colorizer logo">
   <h1>IFC Colorizer</h1>
   <p><strong>Standalone IFC recoloring &amp; construction intelligence</strong></p>
-  <p>v2.2.2 Local · Single HTML · Offline · RU / EN</p>
+  <p>v2.2.3 Local · Single HTML · Offline · RU / EN</p>
   <p><a href="README.ru.md">Русский</a> · <a href="#run">Quick start</a> · <a href="SECURITY.md">Privacy</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
@@ -53,7 +53,7 @@ Recorded location codes are used first. For IFC straight IfcGrid polylines, the 
 
 ## Installed-list reconciliation
 
-For an installation register, choose **Assemblies** as the object scope, then import the **base mark** (not a generated instance suffix), optional axes and the installed quantity. If each row represents a single installed object, use **one row = one instance**. Repeated marks with the same axis are summed; rows with different axes remain separate. Zero quantities are skipped and invalid quantities block import. Quantity requests are additive; selecting no quantity and disabling row counting intentionally selects all matching copies.
+For an installation register, choose **Assemblies** as the object scope, then import the **base mark** (not a generated instance suffix), optional axes and the installed quantity. If each row represents a single installed object, use **one row = one instance**. Repeated marks with the same axis are summed; rows with different axes remain separate. Zero quantities are skipped and invalid quantities block import. Exact GUID/instance requests are reserved before quantity allocation. Contradictory colors on shared geometry and duplicate IFC GUIDs block affected exports. Review the first data row before importing (CSV preserves blank rows). Quantity requests are additive; selecting no quantity and disabling row counting intentionally selects all matching copies.
 
 The report shows selected and remaining unique instances, quantity coverage and shortfalls. Unselected model instances are not errors: they may represent work not yet installed. If location evidence is absent, sequential selection is deterministic, but cannot prove which physical duplicate was installed. Use real axis codes or GUIDs for that.
 
@@ -89,6 +89,8 @@ Run tests with Node.js 20+:
 ```bash
 node tests.cjs
 ```
+
+**Quality checks:** run `node tests.cjs` after rebuilding with `python3 build.py`. Inputs are synthetic; transparency and material-index checks are structural, not viewer acceptance. The application does not guarantee title-specific selection without explicit unique identifiers or sufficient axis data.
 
 ## Boundaries
 

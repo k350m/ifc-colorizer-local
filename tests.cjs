@@ -102,3 +102,41 @@ test('Repeated TRB GUIDs are counted once, with all raw IDs linked',()=>{
 });
 
 require('./tests-preserve.cjs');
+
+test('CSV delimiter detection ignores quotes, keeps empty physical rows and rejects broken quotes',()=>{
+ assert.deepEqual(plain(parseDelimited('"Label, with, commas";Quantity\nA;2\n\nB;1')), [['Label, with, commas','Quantity'],['A','2'],[],['B','1']]);
+ assert.throws(()=>parseDelimited('Mark;Qty\n"unclosed;2'),/quote/i);
+});
+test('Quantity and exact selection: reserve exact requests in either order; reject incompatible exact colors',()=>{
+ const a={id:1,alias:'S/001',generated:false},b={id:2,alias:'S/002',generated:false}, idx={groups:new Map([['S',[a,b]]]),alias:new Map([[a.alias,[a]],[b.alias,[b]]]),explicit:new Map(),guid:new Map()};
+ const quantity={color:'#FF0000',text:'S | 1'},exact={color:'#00FF00',text:'S/001 | 1'};
+ for(const rules of [[quantity,exact],[exact,quantity]]){
+  const r=resolveRules(idx,rules);assert.equal(r.items.get(1),'#00FF00');assert.equal(r.items.get(2),'#FF0000');assert.equal(r.missing.length,0);assert.equal(r.conflicts.length,0);
+ }
+ const conflict=resolveRules(idx,[exact,{color:'#FF0000',text:'S/001 | 1'}]);assert.equal(conflict.conflicts.length,1);
+});
+test('Invalid quantities do not contaminate totals and uncounted imports cannot split literal marks',()=>{
+ const idx={groups:new Map(),alias:new Map(),explicit:new Map(),guid:new Map()};
+ const r=resolveRules(idx,[{color:'#ABCDEF',text:'S | * | -5\nS | * | 1.5\nS | * | 100000001'}]);
+ assert.equal(r.ambiguous.length,3);assert.equal(r.requestedQuantity,0);
+ assert.equal(run('aggregateImport')([['A,B']],{markCol:0}).invalid,1);
+ const plan=run('aggregateImport')([['S','2.0'],['S','3e0']],{markCol:0,qtyCol:'1'});
+ assert.equal(plan.invalid,0);assert.equal(plan.total,5);
+});
+test('Duplicate IFC GUID is never silently selected by exact GUID or mark',()=>{
+ const g='1000000000000000000001',p=(id,mark)=>({id,guid:g,type:'IFCELEMENTASSEMBLY',isAssembly:true,properties:new Map(),coord:[0,0,0],mark});
+ const products=new Map([[1,p(1,'A')],[2,p(2,'B')]]),idx=run('IFCModel.prototype.makeIndex').call({products,parent:new Map(),markOf:p=>p.mark,positionOf:p=>p.coord,axesOf:()=>({axisCodes:[],axisLabels:[],axisSource:'none'})},'auto','assembly');
+ for(const token of [g,'A','B']){const r=resolveRules(idx,[{color:'#ABCDEF',text:token}]);assert.equal(r.items.size,0);assert.equal(r.ambiguous.length,1);}
+});
+test('Invalid numeric shorthand and reused spreadsheet columns are rejected',()=>{
+ const idx={groups:new Map(),alias:new Map(),explicit:new Map(),guid:new Map()};
+ for(const q of ['-2','1.5','2e1','0'])assert.equal(resolveRules(idx,[{color:'#ABCDEF',text:'S | '+q}]).ambiguous.length,1);
+ assert.equal(run('aggregateImport')([['1']],{markCol:0,qtyCol:'0'}).invalid,1);
+});
+test('CSV import accepts UTF-8 but rejects unsupported or corrupted input',async()=>{
+ const open=run('openSpreadsheet');
+ const file=(name,text)=>({name,arrayBuffer:async()=>new TextEncoder().encode(text).buffer});
+ const book=await open(file('fixture.csv','Mark;Count\nA;2'));assert.equal(book.sheets.length,1);assert.deepEqual(plain(await book.read(0)),[['Mark','Count'],['A','2']]);
+ await assert.rejects(open(file('fixture.xls','wrong')),/Use XLSX/);
+ await assert.rejects(open({name:'fixture.csv',arrayBuffer:async()=>Uint8Array.of(0xff).buffer}),/utf-8|encoded/i);
+});

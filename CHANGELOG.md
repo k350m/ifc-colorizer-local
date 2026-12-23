@@ -1,3 +1,11 @@
+# 2.2.3 Local
+
+- Fix exact-vs-quantity allocation priority and duplicate IFC GUID ambiguity; reject conflicting colors on overlapping geometry before output.
+- Preserve explicit IFC transparency and indexed face opacity when applying colors; avoid adding an opaque override to unstyled mapped items.
+- Harden spreadsheet parsing: quoted delimiters, physical blank rows, invalid quantities/encodings, reused columns and failed-sheet state. Do not silently skip a numeric first data row.
+- Correct native TRB8 output labels, partial matching, target-color counts including baseline matches, and unavailable connection information.
+- Expand synthetic regression tests; preserve dependency-free offline single HTML. TRB8 remains experimental, independent viewer acceptance is still required.
+
 # 2.2.2 Local
 
 - Optional original-color preservation for IFC and experimental TRB8; only selected geometry is recolored.
